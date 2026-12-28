@@ -15,6 +15,8 @@ GradientParser.parse = (function() {
     repeatingRadialGradient: /^(\-(webkit|o|ms|moz)\-)?(repeating\-radial\-gradient)/i,
     conicGradient: /^(\-(webkit|o|ms|moz)\-)?(conic\-gradient)/i,
     repeatingConicGradient: /^(\-(webkit|o|ms|moz)\-)?(repeating\-conic\-gradient)/i,
+    interpolation: /^in\s+(srgb|srgb-linear|display-p3|display-p3-linear|a98-rgb|prophoto-rgb|rec2020|lab|oklab|xyz|xyz-d50|xyz-d65|hsl|hwb|lch|oklch|--[\w-]+)(?=\s|,|$)/i,
+    hueMethod: /^(shorter|longer|increasing|decreasing)\s+hue(?=\s|,|$)/i,
     sideOrCorner: /^to (left (top|bottom)|right (top|bottom)|top (left|right)|bottom (left|right)|left|right|top|bottom)/i,
     extentKeywords: /^(closest\-side|closest\-corner|farthest\-side|farthest\-corner|contain|cover)/,
     positionKeywords: /^(left|center|right|top|bottom)/i,
@@ -105,19 +107,40 @@ GradientParser.parse = (function() {
   function matchGradient(gradientType, pattern, orientationMatcher) {
     return matchCall(pattern, function(captures) {
 
+      // The interpolation method and orientation can appear in either order.
+      var interpolation = matchInterpolation();
       var orientation = orientationMatcher();
-      if (orientation) {
-        if (!scan(tokens.comma)) {
-          error('Missing comma before color stops');
-        }
+      if (orientation && interpolation) {
+        interpolation.beforeOrientation = true;
+      } else if (orientation) {
+        interpolation = matchInterpolation();
       }
 
-      return {
+      if ((orientation || interpolation) && !scan(tokens.comma)) {
+        error('Missing comma before color stops');
+      }
+
+      var gradient = {
         type: gradientType,
         orientation: orientation,
         colorStops: matchListing(matchColorStop)
       };
+      if (interpolation) {
+        gradient.interpolation = interpolation;
+      }
+      return gradient;
     });
+  }
+
+  function matchInterpolation() {
+    var method = match('interpolation', tokens.interpolation, 1);
+    if (method && /^(hsl|hwb|lch|oklch)$/i.test(method.value)) {
+      var hue = scan(tokens.hueMethod);
+      if (hue) {
+        method.hue = hue[1];
+      }
+    }
+    return method;
   }
 
   function matchCall(pattern, callback) {
@@ -387,7 +410,9 @@ GradientParser.parse = (function() {
     if (scan(tokens.comma)) {
       // Legacy comma-separated syntax: rgb(r, g, b) or rgba(r, g, b, a)
       var g = matchNumber();
-      scan(tokens.comma);
+      if (!scan(tokens.comma)) {
+        return null;
+      }
       var b = matchNumber();
       var values = [r, g, b];
       if (scan(tokens.comma)) {
@@ -615,12 +640,24 @@ GradientParser.stringify = (function() {
     },
 
     'visit_gradient': function(node) {
-      var orientation = visitor.visit(node.orientation);
-      if (orientation) {
-        orientation += ', ';
+      var prelude = visitor.visit(node.orientation);
+      if (node.interpolation) {
+        var method = visitor.visit(node.interpolation);
+        var parts = [prelude.trim(), method];
+        if (node.interpolation.beforeOrientation) {
+          parts.reverse();
+        }
+        prelude = parts.filter(Boolean).join(' ');
+      }
+      if (prelude) {
+        prelude += ', ';
       }
 
-      return node.type + '(' + orientation + visitor.visit(node.colorStops) + ')';
+      return node.type + '(' + prelude + visitor.visit(node.colorStops) + ')';
+    },
+
+    'visit_interpolation': function(node) {
+      return 'in ' + node.value + (node.hue ? ' ' + node.hue + ' hue' : '');
     },
 
     'visit_shape': function(node) {

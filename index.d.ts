@@ -189,20 +189,30 @@ export type ColorStop =
 export type LinearOrientation = DirectionalNode | AngularNode;
 export type RadialOrientation = ShapeNode | DefaultRadialNode | ExtentKeywordNode;
 
+export interface InterpolationNode {
+  type: 'interpolation';
+  value: string;
+  hue?: string;
+  beforeOrientation?: boolean;
+}
+
 export interface LinearGradientNode {
   type: 'linear-gradient' | 'repeating-linear-gradient';
+  interpolation?: InterpolationNode;
   orientation?: LinearOrientation;
   colorStops: ColorStop[];
 }
 
 export interface RadialGradientNode {
   type: 'radial-gradient' | 'repeating-radial-gradient';
+  interpolation?: InterpolationNode;
   orientation?: RadialOrientation[];
   colorStops: ColorStop[];
 }
 
 export interface ConicGradientNode {
   type: 'conic-gradient' | 'repeating-conic-gradient';
+  interpolation?: InterpolationNode;
   orientation?: ConicOrientationNode;
   colorStops: ColorStop[];
 }
