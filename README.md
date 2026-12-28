@@ -136,6 +136,24 @@ gradient.stringify(gradient.parse(input)) === input
 
 ## AST
 
+### Color interpolation
+
+All six gradient types accept an optional `interpolation` node before or after
+the orientation. The parser omits it when no method is specified.
+
+```javascript
+var ast = gradient.parse('linear-gradient(in oklch longer hue 160deg, red, blue)');
+// ast[0].interpolation
+// { type: 'interpolation', value: 'oklch', hue: 'longer', beforeOrientation: true }
+ast[0].interpolation.hue = 'shorter';
+gradient.stringify(ast);
+// => 'linear-gradient(in oklch shorter hue 160deg, red, blue)'
+```
+
+`value` names the color space. For `hsl`, `hwb`, `lch` and `oklch`, the optional
+`hue` can be `shorter`, `longer`, `increasing` or `decreasing`. The parser sets
+`beforeOrientation` to `true` when the method precedes an explicit orientation.
+
 ### Common properties
 
 All nodes have the following properties.
